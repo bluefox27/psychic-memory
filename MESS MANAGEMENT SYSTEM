@@ -1,0 +1,833 @@
+import { useState, useRef, useEffect } from "react";
+
+const COLORS = {
+  bg: "#0a0c10",
+  surface: "#12151c",
+  card: "#181c26",
+  border: "#232838",
+  accent: "#00e5a0",
+  accentDim: "#00c98820",
+  accentSoft: "#00e5a033",
+  warn: "#ff6b35",
+  warnSoft: "#ff6b3520",
+  blue: "#4f8cff",
+  blueSoft: "#4f8cff20",
+  text: "#eef2ff",
+  muted: "#7a83a6",
+  gold: "#ffd166",
+};
+
+const style = (obj) => obj;
+
+// ─── Mock Data ────────────────────────────────────────────────────────────────
+const MOCK_USERS = [
+  { id: 1, name: "Arjun Sharma", roll: "CS2201", room: "A-204", plan: "Full", attendance: 24, total: 28, photo: "AS" },
+  { id: 2, name: "Priya Patel",  roll: "EC2215", room: "B-112", plan: "Lunch Only", attendance: 18, total: 28, photo: "PP" },
+  { id: 3, name: "Rohan Mehta",  roll: "ME2208", room: "C-305", plan: "Full", attendance: 20, total: 28, photo: "RM" },
+  { id: 4, name: "Sneha Gupta",  roll: "IT2223", room: "A-110", plan: "Dinner Only", attendance: 12, total: 28, photo: "SG" },
+];
+
+const MOCK_MEALS = [
+  { id: 1, user: "Arjun Sharma", meal: "Lunch", date: "Today 13:02", food: "Dal Makhani, Roti, Rice, Salad", verified: true, photo: "🍛" },
+  { id: 2, user: "Priya Patel",  meal: "Lunch", date: "Today 13:08", food: "Paneer Butter Masala, Naan", verified: true, photo: "🍲" },
+  { id: 3, user: "Rohan Mehta",  meal: "Breakfast", date: "Today 08:15", food: "Poha, Chai, Banana", verified: true, photo: "🥣" },
+  { id: 4, user: "Sneha Gupta",  meal: "Dinner",  date: "Yesterday 20:30", food: "Rajma, Jeera Rice, Curd", verified: false, photo: "🥘" },
+];
+
+const TODAY_MENU = [
+  { meal: "Breakfast", time: "07:30 – 09:30", items: ["Poha / Upma", "Boiled Eggs", "Milk / Chai", "Seasonal Fruit"] },
+  { meal: "Lunch",     time: "12:30 – 14:30", items: ["Dal Makhani", "Jeera Rice", "Roti", "Sabzi", "Salad"] },
+  { meal: "Dinner",    time: "19:30 – 21:30", items: ["Rajma / Chole", "Steamed Rice", "Naan", "Raita", "Dessert"] },
+];
+
+// ─── Helpers ──────────────────────────────────────────────────────────────────
+function Avatar({ initials, size = 40, color = COLORS.accent }) {
+  return (
+    <div style={{
+      width: size, height: size, borderRadius: "50%",
+      background: `${color}22`, border: `2px solid ${color}55`,
+      display: "flex", alignItems: "center", justifyContent: "center",
+      fontSize: size * 0.32, fontWeight: 700, color, fontFamily: "'Syne', sans-serif",
+      flexShrink: 0,
+    }}>{initials}</div>
+  );
+}
+
+function Badge({ label, color = COLORS.accent }) {
+  return (
+    <span style={{
+      background: `${color}22`, color, border: `1px solid ${color}44`,
+      borderRadius: 99, padding: "2px 10px", fontSize: 11, fontWeight: 600,
+      fontFamily: "'Syne', sans-serif", letterSpacing: 0.5,
+    }}>{label}</span>
+  );
+}
+
+function AttendancePill({ value, total }) {
+  const pct = Math.round((value / total) * 100);
+  const color = pct >= 75 ? COLORS.accent : pct >= 50 ? COLORS.gold : COLORS.warn;
+  return (
+    <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+      <div style={{ flex: 1, height: 6, background: COLORS.border, borderRadius: 99, overflow: "hidden", minWidth: 80 }}>
+        <div style={{ width: `${pct}%`, height: "100%", background: color, borderRadius: 99, transition: "width 0.6s ease" }} />
+      </div>
+      <span style={{ fontSize: 12, color, fontWeight: 700, minWidth: 36 }}>{pct}%</span>
+    </div>
+  );
+}
+
+function Card({ children, style: s = {}, onClick }) {
+  return (
+    <div onClick={onClick} style={{
+      background: COLORS.card, border: `1px solid ${COLORS.border}`,
+      borderRadius: 16, padding: 20, ...s,
+      cursor: onClick ? "pointer" : "default",
+      transition: "border-color 0.2s, transform 0.15s",
+    }}
+    onMouseEnter={e => { if (onClick) { e.currentTarget.style.borderColor = COLORS.accent + "66"; e.currentTarget.style.transform = "translateY(-2px)"; }}}
+    onMouseLeave={e => { e.currentTarget.style.borderColor = COLORS.border; e.currentTarget.style.transform = ""; }}
+    >{children}</div>
+  );
+}
+
+function StatCard({ icon, label, value, sub, color = COLORS.accent }) {
+  return (
+    <Card style={{ flex: 1, minWidth: 120 }}>
+      <div style={{ fontSize: 22, marginBottom: 8 }}>{icon}</div>
+      <div style={{ fontSize: 26, fontWeight: 800, color, fontFamily: "'Syne', sans-serif" }}>{value}</div>
+      <div style={{ fontSize: 13, color: COLORS.text, fontWeight: 600, marginBottom: 2 }}>{label}</div>
+      {sub && <div style={{ fontSize: 11, color: COLORS.muted }}>{sub}</div>}
+    </Card>
+  );
+}
+
+function Btn({ children, onClick, variant = "primary", style: s = {}, disabled }) {
+  const map = {
+    primary: { bg: COLORS.accent, color: "#0a0c10" },
+    outline: { bg: "transparent", color: COLORS.accent, border: `1.5px solid ${COLORS.accent}` },
+    ghost:   { bg: COLORS.accentSoft, color: COLORS.accent },
+    warn:    { bg: COLORS.warn, color: "#fff" },
+    blue:    { bg: COLORS.blue, color: "#fff" },
+  };
+  const v = map[variant] || map.primary;
+  return (
+    <button disabled={disabled} onClick={onClick} style={{
+      ...v, borderRadius: 12, padding: "10px 22px", fontWeight: 700,
+      fontSize: 14, border: v.border || "none", cursor: disabled ? "not-allowed" : "pointer",
+      fontFamily: "'Syne', sans-serif", letterSpacing: 0.3,
+      opacity: disabled ? 0.5 : 1, transition: "opacity 0.2s, transform 0.15s", ...s,
+    }}
+    onMouseEnter={e => { if (!disabled) e.currentTarget.style.opacity = "0.85"; }}
+    onMouseLeave={e => { e.currentTarget.style.opacity = "1"; }}
+    >{children}</button>
+  );
+}
+
+// ─── Landing Page ──────────────────────────────────────────────────────────────
+function LandingPage({ onRole }) {
+  const [hovered, setHovered] = useState(null);
+
+  const roles = [
+    { key: "admin",  icon: "🛡️", label: "Admin",   sub: "Full system control",       color: COLORS.warn },
+    { key: "user",   icon: "🎓", label: "Student",  sub: "Mark & track attendance",   color: COLORS.accent },
+    { key: "guest",  icon: "👨‍👩‍👧", label: "Parent",   sub: "View ward's meal data",     color: COLORS.blue },
+  ];
+
+  return (
+    <div style={{
+      minHeight: "100vh", background: COLORS.bg, display: "flex", flexDirection: "column",
+      alignItems: "center", justifyContent: "center", padding: 24, position: "relative", overflow: "hidden",
+    }}>
+      {/* Ambient blobs */}
+      <div style={{ position: "absolute", top: -120, right: -100, width: 400, height: 400, borderRadius: "50%", background: `${COLORS.accent}0a`, filter: "blur(80px)", pointerEvents: "none" }} />
+      <div style={{ position: "absolute", bottom: -100, left: -80, width: 350, height: 350, borderRadius: "50%", background: `${COLORS.blue}0a`, filter: "blur(80px)", pointerEvents: "none" }} />
+
+      {/* Logo */}
+      <div style={{ textAlign: "center", marginBottom: 48 }}>
+        <div style={{
+          display: "inline-flex", alignItems: "center", gap: 12, marginBottom: 16,
+          background: COLORS.card, border: `1px solid ${COLORS.border}`, borderRadius: 99,
+          padding: "10px 24px",
+        }}>
+          <span style={{ fontSize: 28 }}>🍽️</span>
+          <span style={{ fontFamily: "'Syne', sans-serif", fontWeight: 800, fontSize: 22, color: COLORS.text, letterSpacing: 1 }}>MMS</span>
+        </div>
+        <h1 style={{
+          fontFamily: "'Syne', sans-serif", fontWeight: 900, fontSize: "clamp(32px, 7vw, 60px)",
+          color: COLORS.text, margin: "0 0 8px", lineHeight: 1.1, letterSpacing: -1,
+        }}>
+          Mess Management<br /><span style={{ color: COLORS.accent }}>System</span>
+        </h1>
+        <p style={{ color: COLORS.muted, fontSize: 15, marginBottom: 0 }}>
+          Smart attendance · Real-time tracking · Transparent meals
+        </p>
+      </div>
+
+      {/* Role Cards */}
+      <div style={{ display: "flex", gap: 16, flexWrap: "wrap", justifyContent: "center", maxWidth: 680, width: "100%" }}>
+        {roles.map(r => (
+          <div key={r.key}
+            onClick={() => onRole(r.key)}
+            onMouseEnter={() => setHovered(r.key)}
+            onMouseLeave={() => setHovered(null)}
+            style={{
+              flex: "1 1 180px", background: COLORS.card,
+              border: `1.5px solid ${hovered === r.key ? r.color : COLORS.border}`,
+              borderRadius: 20, padding: "28px 20px", textAlign: "center", cursor: "pointer",
+              transform: hovered === r.key ? "translateY(-6px) scale(1.02)" : "none",
+              transition: "all 0.25s cubic-bezier(0.34,1.56,0.64,1)",
+              boxShadow: hovered === r.key ? `0 16px 40px ${r.color}18` : "none",
+            }}>
+            <div style={{ fontSize: 42, marginBottom: 12 }}>{r.icon}</div>
+            <div style={{
+              fontFamily: "'Syne', sans-serif", fontWeight: 800, fontSize: 18,
+              color: hovered === r.key ? r.color : COLORS.text, marginBottom: 6, transition: "color 0.2s",
+            }}>{r.label}</div>
+            <div style={{ fontSize: 12, color: COLORS.muted }}>{r.sub}</div>
+            <div style={{
+              marginTop: 16, height: 3, borderRadius: 99,
+              background: hovered === r.key ? r.color : COLORS.border,
+              transition: "background 0.2s",
+            }} />
+          </div>
+        ))}
+      </div>
+
+      {/* Trademark */}
+      <div style={{ marginTop: 48, color: COLORS.muted, fontSize: 12, letterSpacing: 2, fontFamily: "'Syne', sans-serif" }}>
+        ™ SUTAR INDUSTRIES
+      </div>
+    </div>
+  );
+}
+
+// ─── Login Modal ───────────────────────────────────────────────────────────────
+function LoginScreen({ role, onBack, onLogin }) {
+  const [id, setId] = useState("");
+  const [pass, setPass] = useState("");
+  const [err, setErr] = useState("");
+
+  const roleMap = {
+    admin: { label: "Admin Login", icon: "🛡️", color: COLORS.warn, hint: "admin / admin123" },
+    user:  { label: "Student Login", icon: "🎓", color: COLORS.accent, hint: "student / pass123" },
+    guest: { label: "Parent Login", icon: "👨‍👩‍👧", color: COLORS.blue, hint: "parent / parent123" },
+  };
+  const r = roleMap[role];
+
+  function handle() {
+    const creds = { admin: ["admin","admin123"], user: ["student","pass123"], guest: ["parent","parent123"] };
+    const [u, p] = creds[role];
+    if (id === u && pass === p) { setErr(""); onLogin(); }
+    else setErr("Invalid credentials. Try: " + r.hint);
+  }
+
+  const inputStyle = {
+    width: "100%", background: COLORS.surface, border: `1px solid ${COLORS.border}`,
+    borderRadius: 12, padding: "12px 16px", color: COLORS.text, fontSize: 15,
+    fontFamily: "'Syne', sans-serif", outline: "none", boxSizing: "border-box",
+  };
+
+  return (
+    <div style={{
+      minHeight: "100vh", background: COLORS.bg, display: "flex",
+      alignItems: "center", justifyContent: "center", padding: 24,
+    }}>
+      <div style={{ background: COLORS.card, border: `1px solid ${COLORS.border}`, borderRadius: 24, padding: 36, width: "100%", maxWidth: 400 }}>
+        <button onClick={onBack} style={{ background: "none", border: "none", color: COLORS.muted, cursor: "pointer", fontSize: 13, marginBottom: 20, padding: 0 }}>← Back</button>
+        <div style={{ textAlign: "center", marginBottom: 28 }}>
+          <div style={{ fontSize: 40, marginBottom: 10 }}>{r.icon}</div>
+          <h2 style={{ fontFamily: "'Syne', sans-serif", fontWeight: 800, color: COLORS.text, margin: 0, fontSize: 22 }}>{r.label}</h2>
+          <p style={{ color: COLORS.muted, fontSize: 13, marginTop: 6 }}>MMS · Mess Management System</p>
+        </div>
+        <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+          <input style={inputStyle} placeholder="Username / Roll Number" value={id} onChange={e => setId(e.target.value)} />
+          <input style={inputStyle} type="password" placeholder="Password" value={pass} onChange={e => setPass(e.target.value)}
+            onKeyDown={e => e.key === "Enter" && handle()} />
+          {err && <div style={{ color: COLORS.warn, fontSize: 12, background: COLORS.warnSoft, borderRadius: 10, padding: "8px 12px" }}>{err}</div>}
+          <Btn onClick={handle} style={{ width: "100%", padding: "13px", marginTop: 4, background: r.color }}>Login →</Btn>
+        </div>
+        <p style={{ textAlign: "center", fontSize: 11, color: COLORS.muted, marginTop: 16 }}>Demo hint: {r.hint}</p>
+      </div>
+    </div>
+  );
+}
+
+// ─── STUDENT DASHBOARD ─────────────────────────────────────────────────────────
+function StudentDashboard({ onLogout }) {
+  const [tab, setTab] = useState("snap");
+  const [snapState, setSnapState] = useState("idle"); // idle | preview | analyzing | done
+  const [snapFood, setSnapFood] = useState(null);
+  const [uploadedImg, setUploadedImg] = useState(null);
+  const [lensResult, setLensResult] = useState(null);
+  const fileRef = useRef();
+
+  const user = MOCK_USERS[0];
+  const pct = Math.round((user.attendance / user.total) * 100);
+
+  function handleFileChange(e) {
+    const file = e.target.files[0];
+    if (!file) return;
+    const url = URL.createObjectURL(file);
+    setUploadedImg(url);
+    setSnapState("preview");
+    setLensResult(null);
+  }
+
+  function analyzeWithLens() {
+    setSnapState("analyzing");
+    setTimeout(() => {
+      setLensResult({
+        food: "Dal Makhani, Jeera Rice, Roti, Mixed Salad",
+        calories: "~720 kcal",
+        protein: "~28g",
+        carbs: "~95g",
+        verified: true,
+        message: "✅ Today's mess lunch identified. Attendance marked!",
+      });
+      setSnapState("done");
+    }, 2200);
+  }
+
+  function reset() {
+    setSnapState("idle");
+    setUploadedImg(null);
+    setLensResult(null);
+    if (fileRef.current) fileRef.current.value = "";
+  }
+
+  const tabs = [
+    { key: "snap", label: "📸 Snap", },
+    { key: "history", label: "📋 History" },
+    { key: "menu", label: "🍽️ Menu" },
+    { key: "profile", label: "👤 Profile" },
+  ];
+
+  return (
+    <div style={{ minHeight: "100vh", background: COLORS.bg, fontFamily: "'DM Sans', sans-serif" }}>
+      {/* Header */}
+      <div style={{ background: COLORS.surface, borderBottom: `1px solid ${COLORS.border}`, padding: "14px 20px", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+          <span style={{ fontSize: 20 }}>🍽️</span>
+          <span style={{ fontFamily: "'Syne', sans-serif", fontWeight: 800, color: COLORS.accent, fontSize: 16 }}>MMS</span>
+          <Badge label="Student" color={COLORS.accent} />
+        </div>
+        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+          <Avatar initials="AS" size={32} />
+          <Btn variant="ghost" onClick={onLogout} style={{ padding: "6px 14px", fontSize: 12 }}>Logout</Btn>
+        </div>
+      </div>
+
+      {/* Body */}
+      <div style={{ maxWidth: 480, margin: "0 auto", padding: "20px 16px 100px" }}>
+
+        {/* Welcome */}
+        <div style={{ marginBottom: 20 }}>
+          <h2 style={{ fontFamily: "'Syne', sans-serif", fontWeight: 800, color: COLORS.text, margin: "0 0 4px", fontSize: 22 }}>
+            Hey, Arjun 👋
+          </h2>
+          <p style={{ color: COLORS.muted, fontSize: 13, margin: 0 }}>Don't forget to snap your meal!</p>
+        </div>
+
+        {/* Stats Row */}
+        <div style={{ display: "flex", gap: 12, marginBottom: 20 }}>
+          <StatCard icon="🗓️" label="Attendance" value={`${user.attendance}/${user.total}`} sub="This month" color={COLORS.accent} />
+          <StatCard icon="📊" label="Percentage" value={`${pct}%`} sub={pct >= 75 ? "On Track ✅" : "⚠️ Low"} color={pct >= 75 ? COLORS.accent : COLORS.warn} />
+        </div>
+
+        {/* Tabs */}
+        <div style={{ display: "flex", gap: 6, background: COLORS.surface, borderRadius: 14, padding: 5, marginBottom: 20 }}>
+          {tabs.map(t => (
+            <button key={t.key} onClick={() => setTab(t.key)} style={{
+              flex: 1, background: tab === t.key ? COLORS.card : "transparent",
+              border: tab === t.key ? `1px solid ${COLORS.border}` : "1px solid transparent",
+              borderRadius: 10, padding: "8px 4px", color: tab === t.key ? COLORS.text : COLORS.muted,
+              fontWeight: tab === t.key ? 700 : 500, fontSize: 12, cursor: "pointer",
+              fontFamily: "'Syne', sans-serif", transition: "all 0.2s",
+            }}>{t.label}</button>
+          ))}
+        </div>
+
+        {/* ── SNAP TAB ── */}
+        {tab === "snap" && (
+          <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+            <Card>
+              <div style={{ textAlign: "center" }}>
+                <div style={{ fontSize: 13, color: COLORS.muted, marginBottom: 16, fontWeight: 600 }}>
+                  SNAP YOUR MEAL → MARK ATTENDANCE
+                </div>
+
+                {snapState === "idle" && (
+                  <div>
+                    <div style={{
+                      width: "100%", aspectRatio: "4/3", background: COLORS.surface,
+                      borderRadius: 16, border: `2px dashed ${COLORS.border}`,
+                      display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center",
+                      cursor: "pointer", marginBottom: 16,
+                    }} onClick={() => fileRef.current?.click()}>
+                      <span style={{ fontSize: 48, marginBottom: 10 }}>📷</span>
+                      <span style={{ color: COLORS.muted, fontSize: 14 }}>Tap to take / upload photo</span>
+                    </div>
+                    <input ref={fileRef} type="file" accept="image/*" capture="environment" style={{ display: "none" }} onChange={handleFileChange} />
+                    <Btn onClick={() => fileRef.current?.click()} style={{ width: "100%", padding: 14, fontSize: 16 }}>
+                      📸 Snap Meal Photo
+                    </Btn>
+                  </div>
+                )}
+
+                {snapState === "preview" && uploadedImg && (
+                  <div>
+                    <img src={uploadedImg} alt="meal" style={{ width: "100%", borderRadius: 16, aspectRatio: "4/3", objectFit: "cover", marginBottom: 16 }} />
+                    <div style={{ display: "flex", gap: 10 }}>
+                      <Btn variant="outline" onClick={reset} style={{ flex: 1 }}>🔄 Retake</Btn>
+                      <Btn onClick={analyzeWithLens} style={{ flex: 2, background: COLORS.blue }}>🔍 Analyse with Google Lens</Btn>
+                    </div>
+                  </div>
+                )}
+
+                {snapState === "analyzing" && (
+                  <div style={{ padding: 30, textAlign: "center" }}>
+                    <div style={{ fontSize: 48, marginBottom: 16, animation: "spin 1s linear infinite" }}>🔍</div>
+                    <div style={{ color: COLORS.blue, fontWeight: 700, fontSize: 16, fontFamily: "'Syne', sans-serif" }}>Analysing with Google Lens…</div>
+                    <div style={{ color: COLORS.muted, fontSize: 13, marginTop: 8 }}>Identifying food items & verifying mess menu</div>
+                    <div style={{ marginTop: 20, height: 4, background: COLORS.border, borderRadius: 99, overflow: "hidden" }}>
+                      <div style={{ height: "100%", background: COLORS.blue, borderRadius: 99, animation: "progress 2.2s ease-out forwards" }} />
+                    </div>
+                  </div>
+                )}
+
+                {snapState === "done" && lensResult && (
+                  <div>
+                    <div style={{ background: `${COLORS.accent}15`, border: `1.5px solid ${COLORS.accent}44`, borderRadius: 16, padding: 20, marginBottom: 16 }}>
+                      <div style={{ fontSize: 32, marginBottom: 8 }}>✅</div>
+                      <div style={{ color: COLORS.accent, fontWeight: 800, fontSize: 16, fontFamily: "'Syne', sans-serif", marginBottom: 8 }}>
+                        Attendance Marked!
+                      </div>
+                      <div style={{ color: COLORS.text, fontSize: 14, marginBottom: 16 }}>
+                        <strong>Detected:</strong> {lensResult.food}
+                      </div>
+                      <div style={{ display: "flex", gap: 8, justifyContent: "center", flexWrap: "wrap" }}>
+                        <Badge label={`🔥 ${lensResult.calories}`} color={COLORS.gold} />
+                        <Badge label={`💪 ${lensResult.protein}`} color={COLORS.blue} />
+                        <Badge label={`🌾 ${lensResult.carbs}`} color={COLORS.warn} />
+                      </div>
+                    </div>
+                    <Btn variant="outline" onClick={reset} style={{ width: "100%" }}>📸 Snap Another Meal</Btn>
+                  </div>
+                )}
+              </div>
+            </Card>
+
+            {/* Today's timing reminder */}
+            <Card>
+              <div style={{ fontSize: 13, color: COLORS.muted, fontWeight: 700, marginBottom: 12, letterSpacing: 1 }}>TODAY'S WINDOWS</div>
+              {TODAY_MENU.map(m => (
+                <div key={m.meal} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px 0", borderBottom: `1px solid ${COLORS.border}` }}>
+                  <span style={{ color: COLORS.text, fontSize: 14, fontWeight: 600 }}>{m.meal}</span>
+                  <span style={{ color: COLORS.muted, fontSize: 12 }}>{m.time}</span>
+                </div>
+              ))}
+            </Card>
+          </div>
+        )}
+
+        {/* ── HISTORY TAB ── */}
+        {tab === "history" && (
+          <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+            <div style={{ fontSize: 13, color: COLORS.muted, fontWeight: 700, letterSpacing: 1 }}>RECENT MEALS</div>
+            {MOCK_MEALS.filter(m => m.user === "Arjun Sharma").concat(MOCK_MEALS.slice(2)).slice(0,5).map((m, i) => (
+              <Card key={i}>
+                <div style={{ display: "flex", gap: 14, alignItems: "flex-start" }}>
+                  <div style={{ fontSize: 32 }}>{m.photo}</div>
+                  <div style={{ flex: 1 }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 4 }}>
+                      <span style={{ fontWeight: 700, color: COLORS.text, fontSize: 15 }}>{m.meal}</span>
+                      <Badge label={m.verified ? "✅ Verified" : "⏳ Pending"} color={m.verified ? COLORS.accent : COLORS.gold} />
+                    </div>
+                    <div style={{ color: COLORS.muted, fontSize: 12, marginBottom: 4 }}>{m.date}</div>
+                    <div style={{ color: COLORS.text, fontSize: 13 }}>{m.food}</div>
+                  </div>
+                </div>
+              </Card>
+            ))}
+          </div>
+        )}
+
+        {/* ── MENU TAB ── */}
+        {tab === "menu" && (
+          <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+            <div style={{ fontSize: 13, color: COLORS.muted, fontWeight: 700, letterSpacing: 1 }}>TODAY'S MENU</div>
+            {TODAY_MENU.map(m => (
+              <Card key={m.meal}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
+                  <span style={{ fontFamily: "'Syne', sans-serif", fontWeight: 800, color: COLORS.text, fontSize: 16 }}>{m.meal}</span>
+                  <Badge label={m.time} color={COLORS.blue} />
+                </div>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                  {m.items.map(it => (
+                    <span key={it} style={{ background: COLORS.surface, border: `1px solid ${COLORS.border}`, color: COLORS.text, borderRadius: 99, padding: "4px 12px", fontSize: 12 }}>{it}</span>
+                  ))}
+                </div>
+              </Card>
+            ))}
+          </div>
+        )}
+
+        {/* ── PROFILE TAB ── */}
+        {tab === "profile" && (
+          <Card>
+            <div style={{ textAlign: "center", marginBottom: 20 }}>
+              <Avatar initials="AS" size={72} />
+              <h3 style={{ fontFamily: "'Syne', sans-serif", fontWeight: 800, color: COLORS.text, margin: "12px 0 4px" }}>{user.name}</h3>
+              <Badge label={user.roll} color={COLORS.blue} />
+            </div>
+            {[["Room", user.room], ["Meal Plan", user.plan], ["Attendance", `${user.attendance}/${user.total} days`]].map(([k,v]) => (
+              <div key={k} style={{ display: "flex", justifyContent: "space-between", padding: "12px 0", borderBottom: `1px solid ${COLORS.border}` }}>
+                <span style={{ color: COLORS.muted, fontSize: 14 }}>{k}</span>
+                <span style={{ color: COLORS.text, fontWeight: 600, fontSize: 14 }}>{v}</span>
+              </div>
+            ))}
+            <div style={{ marginTop: 16 }}>
+              <div style={{ fontSize: 13, color: COLORS.muted, marginBottom: 8 }}>Monthly Attendance</div>
+              <AttendancePill value={user.attendance} total={user.total} />
+            </div>
+            <div style={{ marginTop: 20 }}>
+              <div style={{ fontSize: 13, color: COLORS.muted, fontWeight: 700, marginBottom: 8 }}>PARENT ACCESS</div>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                <span style={{ color: COLORS.text, fontSize: 14 }}>Share data with parent</span>
+                <div style={{ background: COLORS.accent, borderRadius: 99, width: 44, height: 24, cursor: "pointer", position: "relative" }}>
+                  <div style={{ position: "absolute", right: 3, top: 3, width: 18, height: 18, borderRadius: "50%", background: "#fff" }} />
+                </div>
+              </div>
+            </div>
+          </Card>
+        )}
+      </div>
+
+      {/* Bottom Nav - mobile style */}
+      <div style={{
+        position: "fixed", bottom: 0, left: 0, right: 0,
+        background: COLORS.surface, borderTop: `1px solid ${COLORS.border}`,
+        display: "flex", justifyContent: "center", gap: 0,
+      }}>
+        {tabs.map(t => (
+          <button key={t.key} onClick={() => setTab(t.key)} style={{
+            flex: 1, maxWidth: 120, background: "none", border: "none", padding: "12px 0",
+            color: tab === t.key ? COLORS.accent : COLORS.muted,
+            fontFamily: "'Syne', sans-serif", fontWeight: tab === t.key ? 700 : 400,
+            fontSize: 11, cursor: "pointer", transition: "color 0.2s",
+          }}>{t.label}</button>
+        ))}
+      </div>
+
+      <style>{`
+        @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+        @keyframes progress { from { width: 0%; } to { width: 100%; } }
+      `}</style>
+    </div>
+  );
+}
+
+// ─── ADMIN DASHBOARD ───────────────────────────────────────────────────────────
+function AdminDashboard({ onLogout }) {
+  const [tab, setTab] = useState("overview");
+  const [search, setSearch] = useState("");
+
+  const filtered = MOCK_USERS.filter(u =>
+    u.name.toLowerCase().includes(search.toLowerCase()) ||
+    u.roll.toLowerCase().includes(search.toLowerCase())
+  );
+
+  const tabs = [
+    { key: "overview", label: "📊 Overview" },
+    { key: "students", label: "👥 Students" },
+    { key: "feed",     label: "📸 Live Feed" },
+    { key: "menu",     label: "🍽️ Menu" },
+  ];
+
+  return (
+    <div style={{ minHeight: "100vh", background: COLORS.bg, fontFamily: "'DM Sans', sans-serif" }}>
+      <div style={{ background: COLORS.surface, borderBottom: `1px solid ${COLORS.border}`, padding: "14px 24px", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+          <span style={{ fontSize: 20 }}>🍽️</span>
+          <span style={{ fontFamily: "'Syne', sans-serif", fontWeight: 800, color: COLORS.warn, fontSize: 17 }}>MMS Admin</span>
+          <Badge label="Admin Panel" color={COLORS.warn} />
+        </div>
+        <Btn variant="ghost" onClick={onLogout} style={{ padding: "6px 14px", fontSize: 12 }}>Logout</Btn>
+      </div>
+
+      <div style={{ maxWidth: 900, margin: "0 auto", padding: "24px 16px" }}>
+        {/* Tabs */}
+        <div style={{ display: "flex", gap: 6, background: COLORS.surface, borderRadius: 14, padding: 5, marginBottom: 24, overflowX: "auto" }}>
+          {tabs.map(t => (
+            <button key={t.key} onClick={() => setTab(t.key)} style={{
+              flex: "0 0 auto", background: tab === t.key ? COLORS.card : "transparent",
+              border: tab === t.key ? `1px solid ${COLORS.border}` : "1px solid transparent",
+              borderRadius: 10, padding: "9px 18px", color: tab === t.key ? COLORS.warn : COLORS.muted,
+              fontWeight: tab === t.key ? 700 : 500, fontSize: 13, cursor: "pointer",
+              fontFamily: "'Syne', sans-serif", transition: "all 0.2s", whiteSpace: "nowrap",
+            }}>{t.label}</button>
+          ))}
+        </div>
+
+        {/* OVERVIEW */}
+        {tab === "overview" && (
+          <div>
+            <div style={{ display: "flex", gap: 14, flexWrap: "wrap", marginBottom: 24 }}>
+              <StatCard icon="👥" label="Total Students" value="148" sub="4 hostels" color={COLORS.blue} />
+              <StatCard icon="✅" label="Present Today" value="112" sub="75.6% attendance" color={COLORS.accent} />
+              <StatCard icon="⚠️" label="Below 75%" value="23" sub="Need attention" color={COLORS.warn} />
+              <StatCard icon="🍽️" label="Meals Served" value="336" sub="Today total" color={COLORS.gold} />
+            </div>
+
+            <Card style={{ marginBottom: 16 }}>
+              <div style={{ fontFamily: "'Syne', sans-serif", fontWeight: 800, color: COLORS.text, fontSize: 16, marginBottom: 16 }}>Recent Activity</div>
+              {MOCK_MEALS.map((m, i) => (
+                <div key={i} style={{ display: "flex", gap: 12, alignItems: "center", padding: "10px 0", borderBottom: i < MOCK_MEALS.length-1 ? `1px solid ${COLORS.border}` : "none" }}>
+                  <span style={{ fontSize: 24 }}>{m.photo}</span>
+                  <div style={{ flex: 1 }}>
+                    <div style={{ display: "flex", justifyContent: "space-between" }}>
+                      <span style={{ color: COLORS.text, fontWeight: 600, fontSize: 14 }}>{m.user}</span>
+                      <Badge label={m.verified ? "✅" : "⏳"} color={m.verified ? COLORS.accent : COLORS.gold} />
+                    </div>
+                    <div style={{ color: COLORS.muted, fontSize: 12 }}>{m.meal} · {m.date}</div>
+                  </div>
+                </div>
+              ))}
+            </Card>
+          </div>
+        )}
+
+        {/* STUDENTS */}
+        {tab === "students" && (
+          <div>
+            <input
+              value={search} onChange={e => setSearch(e.target.value)}
+              placeholder="🔍  Search by name or roll number…"
+              style={{ width: "100%", background: COLORS.card, border: `1px solid ${COLORS.border}`, borderRadius: 12, padding: "12px 16px", color: COLORS.text, fontSize: 14, fontFamily: "'DM Sans', sans-serif", outline: "none", marginBottom: 16, boxSizing: "border-box" }}
+            />
+            <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+              {filtered.map(u => (
+                <Card key={u.id}>
+                  <div style={{ display: "flex", gap: 14, alignItems: "center" }}>
+                    <Avatar initials={u.photo} size={44} />
+                    <div style={{ flex: 1 }}>
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 4 }}>
+                        <div>
+                          <div style={{ fontWeight: 700, color: COLORS.text, fontSize: 15 }}>{u.name}</div>
+                          <div style={{ color: COLORS.muted, fontSize: 12 }}>{u.roll} · {u.room}</div>
+                        </div>
+                        <Badge label={u.plan} color={COLORS.blue} />
+                      </div>
+                      <AttendancePill value={u.attendance} total={u.total} />
+                      <div style={{ fontSize: 11, color: COLORS.muted, marginTop: 4 }}>{u.attendance}/{u.total} days this month</div>
+                    </div>
+                  </div>
+                </Card>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* LIVE FEED */}
+        {tab === "feed" && (
+          <div>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
+              <div style={{ fontFamily: "'Syne', sans-serif", fontWeight: 800, color: COLORS.text }}>Live Meal Feed</div>
+              <Badge label="🔴 LIVE" color={COLORS.warn} />
+            </div>
+            <div style={{ display: "grid", gap: 14, gridTemplateColumns: "repeat(auto-fill, minmax(260px, 1fr))" }}>
+              {MOCK_MEALS.map((m, i) => (
+                <Card key={i}>
+                  <div style={{ background: COLORS.surface, borderRadius: 12, aspectRatio: "4/3", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 64, marginBottom: 14 }}>{m.photo}</div>
+                  <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 8 }}>
+                    <span style={{ fontWeight: 700, color: COLORS.text, fontSize: 14 }}>{m.user}</span>
+                    <Badge label={m.verified ? "✅ Verified" : "⏳ Pending"} color={m.verified ? COLORS.accent : COLORS.gold} />
+                  </div>
+                  <div style={{ color: COLORS.muted, fontSize: 12, marginBottom: 4 }}>{m.meal} · {m.date}</div>
+                  <div style={{ color: COLORS.text, fontSize: 13 }}>{m.food}</div>
+                  {!m.verified && (
+                    <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
+                      <Btn variant="ghost" style={{ flex: 1, padding: "8px", fontSize: 12 }}>❌ Reject</Btn>
+                      <Btn style={{ flex: 1, padding: "8px", fontSize: 12 }}>✅ Approve</Btn>
+                    </div>
+                  )}
+                </Card>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* MENU MANAGEMENT */}
+        {tab === "menu" && (
+          <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 4 }}>
+              <div style={{ fontFamily: "'Syne', sans-serif", fontWeight: 800, color: COLORS.text }}>Today's Menu</div>
+              <Btn style={{ padding: "8px 16px", fontSize: 13 }}>+ Add Item</Btn>
+            </div>
+            {TODAY_MENU.map(m => (
+              <Card key={m.meal}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
+                  <span style={{ fontFamily: "'Syne', sans-serif", fontWeight: 800, color: COLORS.text, fontSize: 16 }}>{m.meal}</span>
+                  <div style={{ display: "flex", gap: 8 }}>
+                    <Badge label={m.time} color={COLORS.blue} />
+                    <Btn variant="outline" style={{ padding: "4px 12px", fontSize: 11 }}>✏️ Edit</Btn>
+                  </div>
+                </div>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                  {m.items.map(it => (
+                    <span key={it} style={{ background: COLORS.surface, border: `1px solid ${COLORS.border}`, color: COLORS.text, borderRadius: 99, padding: "4px 12px", fontSize: 12 }}>{it}</span>
+                  ))}
+                </div>
+              </Card>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ─── PARENT DASHBOARD ──────────────────────────────────────────────────────────
+function ParentDashboard({ onLogout }) {
+  const [tab, setTab] = useState("overview");
+  const user = MOCK_USERS[0];
+  const pct = Math.round((user.attendance / user.total) * 100);
+
+  const tabs = [
+    { key: "overview", label: "📊 Overview" },
+    { key: "meals",    label: "🍽️ Meals" },
+    { key: "menu",     label: "📋 Menu" },
+  ];
+
+  return (
+    <div style={{ minHeight: "100vh", background: COLORS.bg, fontFamily: "'DM Sans', sans-serif" }}>
+      <div style={{ background: COLORS.surface, borderBottom: `1px solid ${COLORS.border}`, padding: "14px 24px", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+          <span style={{ fontSize: 20 }}>🍽️</span>
+          <span style={{ fontFamily: "'Syne', sans-serif", fontWeight: 800, color: COLORS.blue, fontSize: 17 }}>MMS</span>
+          <Badge label="Parent View" color={COLORS.blue} />
+        </div>
+        <Btn variant="ghost" onClick={onLogout} style={{ padding: "6px 14px", fontSize: 12, color: COLORS.blue, background: COLORS.blueSoft }}>Logout</Btn>
+      </div>
+
+      <div style={{ maxWidth: 700, margin: "0 auto", padding: "24px 16px" }}>
+        {/* Ward Info */}
+        <Card style={{ marginBottom: 20, background: `${COLORS.blue}10`, border: `1px solid ${COLORS.blue}33` }}>
+          <div style={{ display: "flex", gap: 16, alignItems: "center" }}>
+            <Avatar initials="AS" size={56} color={COLORS.blue} />
+            <div>
+              <div style={{ fontFamily: "'Syne', sans-serif", fontWeight: 800, color: COLORS.text, fontSize: 18 }}>{user.name}</div>
+              <div style={{ color: COLORS.muted, fontSize: 13 }}>{user.roll} · {user.room}</div>
+              <Badge label={user.plan} color={COLORS.blue} />
+            </div>
+          </div>
+        </Card>
+
+        {/* Tabs */}
+        <div style={{ display: "flex", gap: 6, background: COLORS.surface, borderRadius: 14, padding: 5, marginBottom: 24 }}>
+          {tabs.map(t => (
+            <button key={t.key} onClick={() => setTab(t.key)} style={{
+              flex: 1, background: tab === t.key ? COLORS.card : "transparent",
+              border: tab === t.key ? `1px solid ${COLORS.border}` : "1px solid transparent",
+              borderRadius: 10, padding: "9px 4px", color: tab === t.key ? COLORS.blue : COLORS.muted,
+              fontWeight: tab === t.key ? 700 : 500, fontSize: 13, cursor: "pointer",
+              fontFamily: "'Syne', sans-serif", transition: "all 0.2s",
+            }}>{t.label}</button>
+          ))}
+        </div>
+
+        {tab === "overview" && (
+          <div>
+            <div style={{ display: "flex", gap: 14, flexWrap: "wrap", marginBottom: 20 }}>
+              <StatCard icon="📅" label="Days Present" value={`${user.attendance}`} sub={`out of ${user.total}`} color={COLORS.blue} />
+              <StatCard icon="📊" label="Attendance" value={`${pct}%`} sub={pct >= 75 ? "Good ✅" : "⚠️ Low"} color={pct >= 75 ? COLORS.accent : COLORS.warn} />
+            </div>
+            <Card style={{ marginBottom: 16 }}>
+              <div style={{ fontFamily: "'Syne', sans-serif", fontWeight: 800, color: COLORS.text, marginBottom: 14 }}>Monthly Progress</div>
+              <AttendancePill value={user.attendance} total={user.total} />
+              <div style={{ fontSize: 12, color: COLORS.muted, marginTop: 8 }}>
+                {user.name} has attended {user.attendance} out of {user.total} meals this month.
+                {pct < 75 && <span style={{ color: COLORS.warn }}> Below required 75% threshold.</span>}
+              </div>
+            </Card>
+            <Card style={{ background: `${COLORS.accent}08`, border: `1px solid ${COLORS.accent}22` }}>
+              <div style={{ display: "flex", gap: 12, alignItems: "flex-start" }}>
+                <span style={{ fontSize: 28 }}>💬</span>
+                <div>
+                  <div style={{ fontWeight: 700, color: COLORS.text, fontSize: 14, marginBottom: 4 }}>Latest Meal</div>
+                  <div style={{ color: COLORS.text, fontSize: 13 }}>Dal Makhani, Jeera Rice, Roti — Today Lunch 13:02</div>
+                  <div style={{ color: COLORS.accent, fontSize: 12, marginTop: 6 }}>✅ Verified by Admin</div>
+                </div>
+              </div>
+            </Card>
+          </div>
+        )}
+
+        {tab === "meals" && (
+          <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+            <div style={{ fontSize: 13, color: COLORS.muted, fontWeight: 700, letterSpacing: 1 }}>MEAL HISTORY</div>
+            {MOCK_MEALS.map((m, i) => (
+              <Card key={i}>
+                <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
+                  <span style={{ fontSize: 30 }}>{m.photo}</span>
+                  <div style={{ flex: 1 }}>
+                    <div style={{ display: "flex", justifyContent: "space-between" }}>
+                      <span style={{ fontWeight: 700, color: COLORS.text, fontSize: 14 }}>{m.meal}</span>
+                      <Badge label={m.verified ? "✅ Verified" : "⏳ Pending"} color={m.verified ? COLORS.accent : COLORS.gold} />
+                    </div>
+                    <div style={{ color: COLORS.muted, fontSize: 12, marginBottom: 3 }}>{m.date}</div>
+                    <div style={{ color: COLORS.text, fontSize: 13 }}>{m.food}</div>
+                  </div>
+                </div>
+              </Card>
+            ))}
+          </div>
+        )}
+
+        {tab === "menu" && (
+          <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+            <div style={{ fontSize: 13, color: COLORS.muted, fontWeight: 700, letterSpacing: 1 }}>TODAY'S MENU</div>
+            {TODAY_MENU.map(m => (
+              <Card key={m.meal}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
+                  <span style={{ fontFamily: "'Syne', sans-serif", fontWeight: 800, color: COLORS.text, fontSize: 16 }}>{m.meal}</span>
+                  <Badge label={m.time} color={COLORS.blue} />
+                </div>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                  {m.items.map(it => (
+                    <span key={it} style={{ background: COLORS.surface, border: `1px solid ${COLORS.border}`, color: COLORS.text, borderRadius: 99, padding: "4px 12px", fontSize: 12 }}>{it}</span>
+                  ))}
+                </div>
+              </Card>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ─── APP ROOT ──────────────────────────────────────────────────────────────────
+export default function App() {
+  const [screen, setScreen] = useState("landing"); // landing | login-admin | login-user | login-guest | dashboard-*
+
+  useEffect(() => {
+    const link = document.createElement("link");
+    link.rel = "preconnect";
+    link.href = "https://fonts.googleapis.com";
+    document.head.appendChild(link);
+    const link2 = document.createElement("link");
+    link2.rel = "stylesheet";
+    link2.href = "https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800;900&family=DM+Sans:wght@400;500;600;700&display=swap";
+    document.head.appendChild(link2);
+  }, []);
+
+  if (screen === "landing") return <LandingPage onRole={r => setScreen(`login-${r}`)} />;
+  if (screen === "login-admin") return <LoginScreen role="admin" onBack={() => setScreen("landing")} onLogin={() => setScreen("dashboard-admin")} />;
+  if (screen === "login-user")  return <LoginScreen role="user"  onBack={() => setScreen("landing")} onLogin={() => setScreen("dashboard-user")} />;
+  if (screen === "login-guest") return <LoginScreen role="guest" onBack={() => setScreen("landing")} onLogin={() => setScreen("dashboard-guest")} />;
+  if (screen === "dashboard-admin") return <AdminDashboard  onLogout={() => setScreen("landing")} />;
+  if (screen === "dashboard-user")  return <StudentDashboard onLogout={() => setScreen("landing")} />;
+  if (screen === "dashboard-guest") return <ParentDashboard  onLogout={() => setScreen("landing")} />;
+  return null;
+}
